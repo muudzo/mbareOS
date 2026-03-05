@@ -1,0 +1,447 @@
+// MBARE OS — Prisma Schema
+// Database: PostgreSQL (Supabase)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─────────────────────────────────────────────
+// GEOGRAPHY
+// ─────────────────────────────────────────────
+
+model MarketZone {
+  id             String   @id @default(cuid())
+  name           String   // "Mbare Zone C", "Kuwadzana", etc.
+  city           String   @default("Harare")
+  hub            Hub?     @relation(fields: [hubId], references: [id])
+  hubId          String?
+  deliveryFeeUsd Float    @default(2.00)
+  minOrderUsd    Float    @default(10.00)
+  etaMinutes     Int      @default(120)
+  isActive       Boolean  @default(true)
+  traders        Trader[]
+  createdAt      DateTime @default(now())
+
+  @@map("market_zones")
+}
+
+model Hub {
+  id             String          @id @default(cuid())
+  name           String          // "Mbare Zone C Hub"
+  address        String
+  lat            Float
+  lng            Float
+  managerId      String?
+  status         HubStatus       @default(ACTIVE)
+  operatingHours String          @default("06:00-20:00")
+  zones          MarketZone[]
+  inventory      HubInventory[]
+  orders         Order[]
+  ngoros         NgoroOperator[]
+  truckRuns      TruckRun[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@map("hubs")
+}
+
+enum HubStatus {
+  ACTIVE
+  OFFLINE
+  MAINTENANCE
+}
+
+// ─────────────────────────────────────────────
+// TRADERS (B2B CUSTOMERS)
+// ─────────────────────────────────────────────
+
+model Trader {
+  id               String        @id @default(cuid())
+  phone            String        @unique  // +263771234567
+  name             String
+  businessName     String
+  marketZone       MarketZone    @relation(fields: [marketZoneId], references: [id])
+  marketZoneId     String
+  stallNumber      String?
+  idNumber         String?
+  kycStatus        KycStatus     @default(PENDING)
+  status           TraderStatus  @default(ACTIVE)
+
+  // Financials
+  creditLimitUsd   Float         @default(0)
+  creditUsedUsd    Float         @default(0)
+  floatBalanceUsd  Float         @default(0)
+  creditScore      Int           @default(0)
+  insuranceActive  Boolean       @default(false)
+
+  // Stats
+  ordersCount      Int           @default(0)
+  totalGmvUsd      Float         @default(0)
+  lastOrderAt      DateTime?
+
+  orders           Order[]
+  creditLedger     CreditLedger[]
+  insurancePolicies InsurancePolicy[]
+  floatDeposits    FloatDeposit[]
+  creditScores     CreditScoreRecord[]
+
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@map("traders")
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum TraderStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_KYC
+}
+
+// ─────────────────────────────────────────────
+// PRODUCTS & INVENTORY
+// ─────────────────────────────────────────────
+
+model Supplier {
+  id        String    @id @default(cuid())
+  name      String    // "Delta Beverages", "National Foods", "Kefalos"
+  contact   String?
+  isActive  Boolean   @default(true)
+  products  Product[]
+  truckRuns TruckRun[]
+  createdAt DateTime  @default(now())
+
+  @@map("suppliers")
+}
+
+model ProductCategory {
+  id       String    @id @default(cuid())
+  name     String    // "Cooking Oil", "Beverages", "Airtime", "Grain"
+  slug     String    @unique
+  sortOrder Int      @default(0)
+  isActive Boolean   @default(true)
+  products Product[]
+
+  @@map("product_categories")
+}
+
+model Product {
+  id          String          @id @default(cuid())
+  name        String          // "Cooking Oil 2L"
+  sku         String          @unique
+  supplier    Supplier        @relation(fields: [supplierId], references: [id])
+  supplierId  String
+  category    ProductCategory @relation(fields: [categoryId], references: [id])
+  categoryId  String
+  unit        String          @default("each")  // each, kg, litre
+  packSize    Int             @default(1)
+  imageUrl    String?
+  description String?
+  isActive    Boolean         @default(true)
+
+  inventory   HubInventory[]
+  orderItems  OrderItem[]
+
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@map("products")
+}
+
+model HubInventory {
+  hub              Hub      @relation(fields: [hubId], references: [id])
+  hubId            String
+  product          Product  @relation(fields: [productId], references: [id])
+  productId        String
+  qtyAvailable     Int      @default(0)
+  qtyReserved      Int      @default(0)  // reserved for pending orders
+  retailPriceUsd   Float
+  reorderThreshold Int      @default(10)
+  lastRestockedAt  DateTime @default(now())
+  batchId          String?
+
+  @@id([hubId, productId])
+  @@map("hub_inventory")
+}
+
+// ─────────────────────────────────────────────
+// ORDERS
+// ─────────────────────────────────────────────
+
+model Order {
+  id               String        @id @default(cuid())
+  trader           Trader        @relation(fields: [traderId], references: [id])
+  traderId         String
+  hub              Hub           @relation(fields: [hubId], references: [id])
+  hubId            String
+  ngoroOperator    NgoroOperator? @relation(fields: [ngoroOperatorId], references: [id])
+  ngoroOperatorId  String?
+  truckRun         TruckRun?     @relation(fields: [truckRunId], references: [id])
+  truckRunId       String?
+
+  status           OrderStatus   @default(CONFIRMED)
+  totalUsd         Float
+  deliveryFeeUsd   Float         @default(2.00)
+  paymentMethod    PaymentMethod
+  paymentStatus    PaymentStatus @default(PENDING)
+  creditUsedUsd    Float         @default(0)
+
+  items            OrderItem[]
+  payment          Payment?
+
+  notes            String?
+  deliveryProofUrl String?
+  traderPinConfirmed Boolean     @default(false)
+
+  createdAt        DateTime      @default(now())
+  confirmedAt      DateTime?
+  dispatchedAt     DateTime?
+  deliveredAt      DateTime?
+
+  @@map("orders")
+}
+
+enum OrderStatus {
+  DRAFT
+  CONFIRMED
+  PICKING
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+  FAILED
+}
+
+enum PaymentMethod {
+  ECOCASH
+  ONEMONEY
+  CASH
+  CARD
+  CREDIT
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  REFUNDED
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId      String
+  product      Product  @relation(fields: [productId], references: [id])
+  productId    String
+  qty          Int
+  unitPriceUsd Float
+  subtotalUsd  Float
+
+  @@map("order_items")
+}
+
+// ─────────────────────────────────────────────
+// LOGISTICS
+// ─────────────────────────────────────────────
+
+model NgoroOperator {
+  id               String       @id @default(cuid())
+  phone            String       @unique
+  name             String
+  hub              Hub          @relation(fields: [hubId], references: [id])
+  hubId            String
+  status           NgoroStatus  @default(OFFLINE)
+  totalDeliveries  Int          @default(0)
+  rating           Float        @default(5.0)
+  currentLat       Float?
+  currentLng       Float?
+  lastSeenAt       DateTime?
+  orders           Order[]
+  earnings         NgoroEarning[]
+  createdAt        DateTime     @default(now())
+
+  @@map("ngoro_operators")
+}
+
+enum NgoroStatus {
+  OFFLINE
+  AVAILABLE
+  ON_DELIVERY
+}
+
+model TruckRun {
+  id               String        @id @default(cuid())
+  driver           TruckDriver   @relation(fields: [driverId], references: [id])
+  driverId         String
+  hub              Hub           @relation(fields: [hubId], references: [id])
+  hubId            String
+  suppliers        Supplier[]
+  status           TruckRunStatus @default(SCHEDULED)
+  manifestedValueUsd Float?
+  vehiclePlate     String?
+  orders           Order[]
+  departedAt       DateTime?
+  arrivedAt        DateTime?
+  scheduledFor     DateTime
+  createdAt        DateTime      @default(now())
+
+  @@map("truck_runs")
+}
+
+enum TruckRunStatus {
+  SCHEDULED
+  IN_TRANSIT
+  ARRIVED
+  COMPLETE
+}
+
+model TruckDriver {
+  id         String     @id @default(cuid())
+  phone      String     @unique
+  name       String
+  license    String?
+  vehicle    String?
+  status     String     @default("ACTIVE")
+  truckRuns  TruckRun[]
+  createdAt  DateTime   @default(now())
+
+  @@map("truck_drivers")
+}
+
+// ─────────────────────────────────────────────
+// PAYMENTS
+// ─────────────────────────────────────────────
+
+model Payment {
+  id            String        @id @default(cuid())
+  order         Order         @relation(fields: [orderId], references: [id])
+  orderId       String        @unique
+  amount        Float
+  method        PaymentMethod
+  status        PaymentStatus @default(PENDING)
+  providerRef   String?       // EcoCash transaction ID
+  webhookData   Json?
+  createdAt     DateTime      @default(now())
+  confirmedAt   DateTime?
+
+  @@map("payments")
+}
+
+model NgoroEarning {
+  id           String        @id @default(cuid())
+  operator     NgoroOperator @relation(fields: [operatorId], references: [id])
+  operatorId   String
+  orderId      String
+  feeUsd       Float
+  paidOut      Boolean       @default(false)
+  paidOutAt    DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@map("ngoro_earnings")
+}
+
+// ─────────────────────────────────────────────
+// FINTECH
+// ─────────────────────────────────────────────
+
+model CreditLedger {
+  id             String      @id @default(cuid())
+  trader         Trader      @relation(fields: [traderId], references: [id])
+  traderId       String
+  orderId        String?
+  type           CreditType
+  amountUsd      Float
+  balanceAfterUsd Float
+  dueDate        DateTime?
+  paidAt         DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@map("credit_ledger")
+}
+
+enum CreditType {
+  DISBURSEMENT
+  REPAYMENT
+  WRITEOFF
+}
+
+model CreditScoreRecord {
+  id                         String   @id @default(cuid())
+  trader                     Trader   @relation(fields: [traderId], references: [id])
+  traderId                   String
+  score                      Int
+  transactionFrequencyPts    Int
+  orderVolumePts             Int
+  repaymentHistoryPts        Int
+  tenurePts                  Int
+  floatSavingsPts            Int
+  creditLimitRecommendedUsd  Float
+  calculatedAt               DateTime @default(now())
+
+  @@map("credit_scores")
+}
+
+model InsurancePolicy {
+  id               String                @id @default(cuid())
+  trader           Trader                @relation(fields: [traderId], references: [id])
+  traderId         String
+  coverageUsd      Float
+  activeFrom       DateTime
+  activeUntil      DateTime
+  insurerPolicyRef String?
+  claims           InsuranceClaim[]
+  createdAt        DateTime              @default(now())
+
+  @@map("insurance_policies")
+}
+
+model InsuranceClaim {
+  id                    String               @id @default(cuid())
+  policy                InsurancePolicy      @relation(fields: [policyId], references: [id])
+  policyId              String
+  traderId              String
+  incidentDate          DateTime
+  incidentType          String               @default("FIRE")
+  claimedValueUsd       Float
+  approvedValueUsd      Float?
+  status                InsuranceClaimStatus @default(SUBMITTED)
+  hubManagerVerified    Boolean              @default(false)
+  insurerDecision       String?
+  paidAt                DateTime?
+  notes                 String?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  @@map("insurance_claims")
+}
+
+enum InsuranceClaimStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  PAID
+}
+
+model FloatDeposit {
+  id           String   @id @default(cuid())
+  trader       Trader   @relation(fields: [traderId], references: [id])
+  traderId     String
+  amountUsd    Float
+  interestRate Float    @default(0.02)  // 2% monthly
+  depositedAt  DateTime @default(now())
+  withdrawnAt  DateTime?
+  status       String   @default("ACTIVE")
+
+  @@map("float_deposits")
+}

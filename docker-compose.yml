@@ -1,0 +1,101 @@
+version: '3.9'
+
+# Local development environment
+# Runs a local Supabase + Redis stack
+# For production: use Supabase cloud + Upstash Redis
+
+services:
+  # ─── PostgreSQL (Supabase local) ─────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: mbareos
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ─── Redis (local equivalent of Upstash) ─────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ─── API Service ──────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      API_PORT: 3000
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/mbareos
+      DIRECT_URL: postgresql://postgres:postgres@postgres:5432/mbareos
+      UPSTASH_REDIS_REST_URL: http://redis:6379
+      UPSTASH_REDIS_REST_TOKEN: local
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/api:/app/services/api
+      - ./packages:/app/packages
+
+  # ─── USSD Bot ─────────────────────────────────────
+  ussd:
+    build:
+      context: .
+      dockerfile: bots/ussd/Dockerfile
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: development
+      USSD_PORT: 3001
+      API_BASE_URL: http://api:3000
+      UPSTASH_REDIS_REST_URL: http://redis:6379
+      UPSTASH_REDIS_REST_TOKEN: local
+    depends_on:
+      - api
+      - redis
+
+  # ─── WhatsApp Bot ─────────────────────────────────
+  whatsapp:
+    build:
+      context: .
+      dockerfile: bots/whatsapp/Dockerfile
+    ports:
+      - "3002:3002"
+    environment:
+      NODE_ENV: development
+      WHATSAPP_PORT: 3002
+      API_BASE_URL: http://api:3000
+      UPSTASH_REDIS_REST_URL: http://redis:6379
+      UPSTASH_REDIS_REST_TOKEN: local
+      WABA_API_KEY: sandbox
+      WABA_PHONE_NUMBER_ID: sandbox
+      WABA_VERIFY_TOKEN: mbareos_verify_2025
+    depends_on:
+      - api
+      - redis
+
+volumes:
+  postgres_data:
+  redis_data:
