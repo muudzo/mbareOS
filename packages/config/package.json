@@ -4,5 +4,8 @@
   "private": true,
   "exports": {
     "./tsconfig": "./tsconfig.base.json"
+  },
+  "dependencies": {
+    "ioredis": "^5.10.0"
   }
 }

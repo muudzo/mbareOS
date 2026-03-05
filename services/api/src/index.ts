@@ -5,7 +5,7 @@ import compress from '@fastify/compress'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import { prisma } from '@mbareos/database'
-import { Redis } from '@upstash/redis'
+import { redisPing } from '@mbareos/redis'
 
 import { traderRoutes } from './modules/trader/routes.js'
 import { orderRoutes } from './modules/order/routes.js'
@@ -50,15 +50,8 @@ app.get('/health', async () => {
     dbStatus = 'error'
   }
 
-  try {
-    const redis = new Redis({
-      url: process.env['UPSTASH_REDIS_REST_URL']!,
-      token: process.env['UPSTASH_REDIS_REST_TOKEN']!,
-    })
-    await redis.ping()
-  } catch {
-    redisStatus = 'error'
-  }
+  const redisOk = await redisPing()
+  if (!redisOk) redisStatus = 'error'
 
   return {
     status: dbStatus === 'ok' && redisStatus === 'ok' ? 'ok' : 'degraded',
