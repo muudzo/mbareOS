@@ -226,18 +226,46 @@ async function main() {
     }),
   ])
 
-  // ─── Test Ngoro Operator ──────────────────────────
+  // ─── Test Ngoro Operators ─────────────────────────
   await prisma.ngoroOperator.upsert({
     where: { phone: '+263772000001' },
-    update: {},
+    update: { status: 'AVAILABLE', totalDeliveries: 12, rating: 4.9 },
     create: {
       id: 'ngoro-001',
       phone: '+263772000001',
       name: 'Blessing Sibanda',
       hubId: hub.id,
+      status: 'AVAILABLE',
+      totalDeliveries: 12,
+      rating: 4.9,
+    },
+  })
+
+  await prisma.ngoroOperator.upsert({
+    where: { phone: '+263772000002' },
+    update: { status: 'AVAILABLE', totalDeliveries: 8, rating: 4.7 },
+    create: {
+      id: 'ngoro-002',
+      phone: '+263772000002',
+      name: 'Tatenda Chirisa',
+      hubId: hub.id,
+      status: 'AVAILABLE',
+      totalDeliveries: 8,
+      rating: 4.7,
+    },
+  })
+
+  await prisma.ngoroOperator.upsert({
+    where: { phone: '+263772000003' },
+    update: {},
+    create: {
+      id: 'ngoro-003',
+      phone: '+263772000003',
+      name: 'Rudo Mupfumira',
+      hubId: hub.id,
       status: 'OFFLINE',
-      totalDeliveries: 0,
-      rating: 5.0,
+      totalDeliveries: 5,
+      rating: 4.8,
     },
   })
 

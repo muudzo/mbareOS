@@ -11,6 +11,7 @@ import { traderRoutes } from './modules/trader/routes.js'
 import { orderRoutes } from './modules/order/routes.js'
 import { productRoutes } from './modules/product/routes.js'
 import { paymentRoutes } from './modules/payment/routes.js'
+import { opsRoutes } from './modules/ops/routes.js'
 
 const app = Fastify({
   logger: {
@@ -66,6 +67,7 @@ await app.register(traderRoutes, { prefix: '/api/v1/traders' })
 await app.register(orderRoutes, { prefix: '/api/v1/orders' })
 await app.register(productRoutes, { prefix: '/api/v1/products' })
 await app.register(paymentRoutes, { prefix: '/api/v1/payments' })
+await app.register(opsRoutes, { prefix: '/api/v1/ops' })
 
 // ─── Start ────────────────────────────────────
 const port = Number(process.env['API_PORT'] ?? 3000)
