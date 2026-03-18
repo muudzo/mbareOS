@@ -30,7 +30,7 @@ export async function paymentRoutes(app: FastifyInstance) {
 
     // TODO: Call EcoCash Merchant API to send push USSD to trader's phone
     // For now, log and return pending (sandbox mode)
-    console.log(`[EcoCash] Push sent to ${phone} for $${amount} (Order ${orderId})`)
+    req.log.info(`[EcoCash] Push sent to ${phone} for $${amount} (Order ${orderId})`)
 
     return {
       success: true,
@@ -82,7 +82,7 @@ export async function paymentRoutes(app: FastifyInstance) {
       ])
 
       // TODO: Send WhatsApp/SMS confirmation to trader
-      console.log(`[EcoCash] Payment confirmed for order ${order.id}`)
+      req.log.info(`[EcoCash] Payment confirmed for order ${order.id}`)
     } else if (payload.status === 'FAILED') {
       await prisma.payment.update({
         where: { orderId: order.id },
