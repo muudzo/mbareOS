@@ -194,9 +194,9 @@ app.get('/health', async () => ({ status: 'ok', service: 'whatsapp-bot' }))
 const port = Number(process.env['WHATSAPP_PORT'] ?? 3002)
 try {
   await app.listen({ port, host: '0.0.0.0' })
-  console.log(`WhatsApp bot running on port ${port}`)
-  console.log(`Webhook URL: http://localhost:${port}/whatsapp`)
+  app.log.info(`WhatsApp bot running on port ${port}`)
+  app.log.info(`Webhook URL: http://localhost:${port}/whatsapp`)
 } catch (err) {
-  console.error(err)
+  app.log.error(err)
   process.exit(1)
 }
