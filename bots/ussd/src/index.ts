@@ -56,7 +56,7 @@ app.post('/ussd', async (req, reply) => {
   try {
     result = await route(session, lastInput)
   } catch (err) {
-    console.error('USSD routing error:', err)
+    req.log.error('USSD routing error:', err)
     return reply
       .header('Content-Type', 'text/plain')
       .send('END Something went wrong. Please try again.')
@@ -79,10 +79,10 @@ app.get('/health', async () => ({ status: 'ok', service: 'ussd-bot' }))
 const port = Number(process.env['USSD_PORT'] ?? 3001)
 try {
   await app.listen({ port, host: '0.0.0.0' })
-  console.log(`USSD bot running on port ${port}`)
-  console.log(`Webhook URL: http://localhost:${port}/ussd`)
-  console.log(`Test with Africa's Talking simulator: https://simulator.africastalking.com`)
+  app.log.info(`USSD bot running on port ${port}`)
+  app.log.info(`Webhook URL: http://localhost:${port}/ussd`)
+  app.log.info(`Test with Africa's Talking simulator: https://simulator.africastalking.com`)
 } catch (err) {
-  console.error(err)
+  app.log.error(err)
   process.exit(1)
 }
